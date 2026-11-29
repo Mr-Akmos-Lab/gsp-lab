@@ -10,6 +10,8 @@
   var FORM_LONGUE = 'formule longue (1 mois, 8 séances)';
   var FORM_ACC = 'formule accélérée (2 semaines, 6 séances)';
   var S = {};
+  var DELAI_Q = 45, DELAI_CODE = 65, MAX_SORTIES = 3, ATTENTE = 24 * 3600 * 1000;
+  var VUS = {};   /* questions déjà vues au test rapide, par logiciel, pour que l'évaluation en propose d'autres */
 
   function byId(id) { for (var i = 0; i < CAT.length; i++) if (CAT[i].id === id) return CAT[i]; return null; }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -19,13 +21,23 @@
   function dateCourte(d) { return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
   function niveauDe(p) { return p <= 1 ? 0 : p - 1; }
 
+  /* les banques sont publiées encodées : les réponses ne se lisent pas en clair dans le fichier */
+  function decoder(b) {
+    if (b.questions) return b;
+    var cle = new TextEncoder().encode('gsp|' + b.id + '|2026'), bin = atob(b.z), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i) ^ cle[i % cle.length];
+    b.questions = JSON.parse(new TextDecoder('utf-8').decode(u));
+    delete b.z;
+    return b;
+  }
+  GSP.decoderBanque = decoder;
   function charger(id, ok) {
     GSP.B = GSP.B || {};
-    if (GSP.B[id]) return ok(GSP.B[id]);
+    if (GSP.B[id]) return ok(decoder(GSP.B[id]));
     app.innerHTML = '<p class="muted">Chargement des questions…</p>';
     var s = document.createElement('script');
     s.src = 'assets/js/banques/' + id + '.js';
-    s.onload = function () { GSP.B[id] ? ok(GSP.B[id]) : erreur(); };
+    s.onload = function () { GSP.B[id] ? ok(decoder(GSP.B[id])) : erreur(); };
     s.onerror = erreur;
     document.body.appendChild(s);
   }
@@ -85,21 +97,27 @@
     var tete = S.mode === 'rapide'
       ? '<span>Palier ' + S.L + ' sur 4 : <b>' + PALIERS[S.L - 1] + '</b></span><span>' + (S.depart ? 'Question de départage ' + (S.i - 5) + ' sur 3' : 'Question ' + (S.i + 1) + ' sur 6') + '</span>'
       : '<span>Question <b>' + (S.i + 1) + '</b> sur ' + n + ' · palier ' + q.niveau + '</span><span class="timer" id="timer"></span>';
+    if (S.mode === 'eval') { S.qDur = q.code ? DELAI_CODE : DELAI_Q; S.qFin = Date.now() + S.qDur * 1000; S.qIdx = S.i; }
     app.innerHTML =
       '<div class="stage"><div class="panel"><div class="qhead">' + tete + '</div>' +
+      (S.mode === 'eval' ? '<div class="qtime" aria-hidden="true"><i id="qbar"></i></div><p class="small muted qsec" id="qsec"></p>' : '') +
       '<p class="q">' + h(q.enonce) + '</p>' +
       (q.code ? '<pre class="code">' + esc(q.code) + '</pre>' : '') +
       '<div class="choices">' + choix.map(function (c, k) { return '<button class="choice" data-k="' + k + '">' + h(c.c) + '</button>'; }).join('') +
       '<button class="choice dk" data-k="-1">Je ne sais pas</button></div></div>' +
       '<aside>' + (S.mode === 'rapide'
         ? '<div class="stack">' + GSP.stack(NIV, etatsPile()) + '</div><p class="small muted" style="margin-top:12px">Chaque livre correspond à un palier. Il se remplit quand le palier est validé.</p>'
-        : '<div class="panel"><p class="small" style="margin:0">Évaluation en cours : ' + h(S.t.nom) + '. Vous ne pouvez pas revenir sur une réponse. « Je ne sais pas » compte comme une réponse fausse.</p></div>') + '</aside></div>';
+        : '<div class="panel"><p class="small" style="margin:0">Évaluation en cours : ' + h(S.t.nom) + '. Pas de retour possible ; « Je ne sais pas » et le temps écoulé comptent comme des réponses fausses.</p>' +
+          '<p class="small" style="margin:10px 0 0">Sorties de la page : <b>' + S.sorties + ' sur ' + MAX_SORTIES + '</b>. À la troisième, l’évaluation s’arrête.</p></div>') + '</aside></div>';
     app.querySelectorAll('.choice').forEach(function (btn) { btn.onclick = function () { repondre(+btn.dataset.k); }; });
     if (S.mode === 'eval') tick();
   }
-  function repondre(k) {
+  function repondre(k, raison) {
+    if (S.mode === 'eval' && (S.clos || S.qIdx !== S.i)) return;
     var q = S.file[S.i], c = k >= 0 ? S.choixCourants[k] : null, ok = !!(c && c.ok);
-    S.journal.push({q: q, rep: c ? c.k : -1, ok: ok});
+    if (S.mode === 'eval') S.qIdx = -1;
+    S.journal.push({q: q, rep: c ? c.k : -1, ok: ok, raison: raison || ''});
+    if (S.mode === 'rapide') (VUS[S.t.id] = VUS[S.t.id] || {})[q.id] = 1;
     if (S.mode === 'eval') return suiteEval(ok);
     if (ok) S.bons++;
     if (S.depart && ok) S.bonsDepart++;
@@ -180,48 +198,106 @@
   }
 
   /* ---------- évaluation de 30 minutes ---------- */
+  function evalActive() { return S.mode === 'eval' && !S.clos; }
+  function heure(ms) { var d = new Date(ms); return dateFr(d) + ' à ' + d.getHours() + ' h ' + ('0' + d.getMinutes()).slice(-2); }
   function vueEvalIntro(t) {
     if (S.timer) clearInterval(S.timer);
+    var dernier = GSP.store.get('eval.' + t.id), libre = !dernier || Date.now() - dernier >= ATTENTE;
     app.innerHTML = '<div class="stage"><div class="panel"><h2>Évaluation de niveau : ' + h(t.nom) + '</h2>' +
-      '<p class="lead" style="margin-top:12px">40 questions, 30 minutes, 10 questions par palier.</p>' +
-      '<ul><li>Les questions se suivent sans retour possible ; aucune correction n’apparaît pendant l’épreuve.</li>' +
-      '<li>« Je ne sais pas » compte comme une réponse fausse.</li>' +
+      '<p class="lead" style="margin-top:12px">40 questions tirées au hasard, 10 par palier, en 30 minutes au plus.</p>' +
+      '<ul class="regles">' +
+      '<li><b>Un temps par question</b> : ' + DELAI_Q + ' secondes, ' + DELAI_CODE + ' quand un code ou une sortie est affiché. Une question sans réponse à la fin du temps compte comme fausse.</li>' +
+      '<li><b>Restez sur cette page</b> : changer d’onglet, d’application ou de fenêtre fait perdre la question en cours. À la troisième sortie, l’évaluation s’arrête et ne donne pas droit à l’attestation.</li>' +
+      '<li>Les questions se suivent sans retour possible ; aucune correction n’apparaît et le texte ne peut pas être copié.</li>' +
       '<li>Un palier est validé à 7 bonnes réponses sur 10, à condition que les paliers précédents le soient aussi.</li>' +
-      '<li>À la fin, vous pouvez demander votre attestation de niveau GSP Lab, à retirer contre 1 000 FCFA. Elle certifie le résultat obtenu sur notre site ; elle ne constitue pas une certification officielle.</li></ul>' +
-      '<p>Prévoyez 30 minutes sans interruption : le compte à rebours ne s’arrête pas.</p>' +
-      '<div class="btns" style="margin-top:20px"><button class="btn gold" id="go">Commencer l’évaluation</button></div></div>' +
-      '<aside><div class="stack">' + GSP.stack(NIV, [0, 0, 0, 0]) + '</div></aside></div>';
-    document.getElementById('go').onclick = function () { charger(t.id, function (b) { demarrerEval(t, b); }); };
+      '<li>Une tentative par logiciel toutes les 24 heures.</li>' +
+      '<li>À la fin, vous pouvez demander votre attestation de niveau GSP Lab, à retirer contre 1 000 FCFA. Au retrait, quelques questions peuvent vous être posées pour confirmer le niveau. L’attestation certifie le résultat obtenu sur notre site ; elle ne constitue pas une certification officielle.</li></ul>' +
+      (libre ? '<p>Installez-vous au calme, avec 30 minutes devant vous, et fermez les autres applications.</p>' +
+        '<div class="btns" style="margin-top:20px"><button class="btn gold" id="go">Commencer l’évaluation</button></div>'
+        : '<div class="reco"><p><b>Vous avez déjà commencé une évaluation ' + h(t.nom) + ' sur cet appareil.</b> La prochaine tentative sera possible le ' + heure(dernier + ATTENTE) + '. D’ici là, le test de niveau reste disponible.</p></div>') +
+      '</div><aside><div class="stack">' + GSP.stack(NIV, [0, 0, 0, 0]) + '</div></aside></div>';
+    var go = document.getElementById('go');
+    if (go) go.onclick = function () { charger(t.id, function (b) { demarrerEval(t, b); }); };
     top();
   }
   function demarrerEval(t, b) {
-    var file = [];
-    [1, 2, 3, 4].forEach(function (L) { file = file.concat(shuffle(b.questions.filter(function (q) { return q.niveau === L; })).slice(0, 10)); });
-    S = {t: t, b: b, mode: 'eval', file: file, i: 0, journal: [], fin: Date.now() + 30 * 60 * 1000};
-    S.timer = setInterval(tick, 1000);
+    var file = [], vus = VUS[t.id] || {};
+    [1, 2, 3, 4].forEach(function (L) {
+      var qs = b.questions.filter(function (q) { return q.niveau === L; });
+      var neuves = qs.filter(function (q) { return !vus[q.id]; }), dejaVues = qs.filter(function (q) { return vus[q.id]; });
+      file = file.concat(shuffle(neuves).concat(shuffle(dejaVues)).slice(0, 10));
+    });
+    GSP.store.set('eval.' + t.id, Date.now());
+    S = {t: t, b: b, mode: 'eval', file: file, i: 0, journal: [], debut: Date.now(), fin: Date.now() + 30 * 60 * 1000, sorties: 0, dehors: false};
+    document.body.classList.add('eval-on');
+    S.timer = setInterval(tick, 250);
     vueQuestion();
     top();
   }
   function tick() {
-    var el = document.getElementById('timer'), rest = Math.max(0, Math.round((S.fin - Date.now()) / 1000));
+    if (!evalActive()) return;
+    var now = Date.now(), rest = Math.max(0, Math.round((S.fin - now) / 1000));
+    var el = document.getElementById('timer');
     if (el) { el.textContent = Math.floor(rest / 60) + ':' + ('0' + rest % 60).slice(-2); el.classList.toggle('low', rest < 300); }
-    if (rest === 0 && S.mode === 'eval' && !S.clos) finEval(true);
+    if (rest === 0) return finEval('temps');
+    if (S.pause || S.qIdx !== S.i) return;
+    var rq = Math.max(0, (S.qFin - now) / 1000), bar = document.getElementById('qbar'), sec = document.getElementById('qsec');
+    if (bar) { bar.style.width = (100 * rq / S.qDur) + '%'; bar.classList.toggle('low', rq < 10); }
+    if (sec) sec.textContent = Math.ceil(rq) + ' s pour répondre';
+    if (rq <= 0) repondre(-1, 'temps');
   }
   function suiteEval() {
     S.i++;
-    if (S.i >= S.file.length) return finEval(false);
+    if (S.i >= S.file.length) return finEval('');
+    if (S.pause) return vuePause();
     vueQuestion();
   }
-  function finEval(tempsEcoule) {
-    S.clos = true; clearInterval(S.timer);
+  /* sortie de la page : la question en cours est perdue ; à la troisième sortie, l'évaluation s'arrête */
+  function sortie() {
+    if (!evalActive() || S.dehors) return;
+    S.dehors = true; S.sorties++;
+    if (S.sorties >= MAX_SORTIES) { if (S.qIdx === S.i) repondre(-1, 'sortie'); if (!S.clos) finEval('sorties'); return; }
+    S.pause = true;
+    if (S.qIdx === S.i) repondre(-1, 'sortie'); else vuePause();
+  }
+  function retour() { S.dehors = false; }
+  function vuePause() {
+    app.innerHTML = '<div class="stage"><div class="panel"><h2>Vous avez quitté la page</h2>' +
+      '<p class="lead" style="margin-top:12px">La question en cours est comptée comme fausse. Sorties : <b>' + S.sorties + ' sur ' + MAX_SORTIES + '</b>.</p>' +
+      '<p>À la troisième sortie, l’évaluation s’arrête et ne donne pas droit à l’attestation. Le compte à rebours général continue.</p><p class="timer" id="timer"></p>' +
+      '<div class="btns" style="margin-top:20px"><button class="btn gold" id="reprendre">Reprendre l’évaluation</button></div></div>' +
+      '<aside></aside></div>';
+    document.getElementById('reprendre').onclick = function () { S.pause = false; vueQuestion(); };
+    tick();
+  }
+  document.addEventListener('visibilitychange', function () { document.hidden ? sortie() : retour(); });
+  window.addEventListener('blur', sortie);
+  window.addEventListener('focus', retour);
+  ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (evalActive() && app.contains(e.target)) e.preventDefault(); });
+  });
+
+  function finEval(raison) {
+    if (S.clos) return;
+    S.clos = true; S.pause = false; clearInterval(S.timer); S.timer = null;
+    document.body.classList.remove('eval-on');
     var t = S.t, par = [0, 0, 0, 0], total = 0;
     S.journal.forEach(function (j) { if (j.ok) { par[j.q.niveau - 1]++; total++; } });
     var p = 0; for (var L = 0; L < 4; L++) { if (par[L] >= 7) p++; else break; }
     var niv = niveauDe(p), bil = bilanAspects(t, S.journal);
-    S.res = {id: t.id, nom: t.nom, code3: t.code, niv: niv, score: total, par: par, date: new Date()};
+    var duree = Math.max(1, Math.round((Date.now() - S.debut) / 60000));
+    S.res = {id: t.id, nom: t.nom, code3: t.code, niv: niv, score: total, par: par, date: new Date(), sorties: S.sorties, duree: duree};
+    if (raison === 'sorties') {
+      app.innerHTML = '<div class="stage"><div class="panel"><h2>Évaluation interrompue</h2>' +
+        '<p class="lead" style="margin-top:12px">Vous avez quitté la page ' + MAX_SORTIES + ' fois : cette tentative ne donne pas droit à l’attestation.</p>' +
+        '<p>Vous pourrez repasser l’évaluation ' + h(t.nom) + ' le ' + heure(GSP.store.get('eval.' + t.id) + ATTENTE) + '. Prévoyez alors 30 minutes au calme, autres applications fermées.</p>' +
+        '<div class="btns" style="margin-top:20px"><a class="btn line" href="tests.html#' + esc(t.id) + '">Repasser le test de niveau</a></div></div>' +
+        '<aside><div class="stack">' + GSP.stack(NIV, [0, 0, 0, 0]) + '</div></aside></div>';
+      return top();
+    }
     app.innerHTML = '<div class="stage"><div class="panel">' +
-      (tempsEcoule ? '<p class="small"><b>Le temps est écoulé.</b> Les questions sans réponse comptent comme fausses.</p>' : '') +
-      '<p class="muted small">Évaluation ' + h(t.nom) + ' · ' + dateFr(S.res.date) + '</p>' +
+      (raison === 'temps' ? '<p class="small"><b>Le temps est écoulé.</b> Les questions sans réponse comptent comme fausses.</p>' : '') +
+      '<p class="muted small">Évaluation ' + h(t.nom) + ' · ' + dateFr(S.res.date) + ' · ' + duree + ' min' + (S.sorties ? ' · ' + S.sorties + ' sortie' + (S.sorties > 1 ? 's' : '') + ' de la page' : '') + '</p>' +
       '<div class="lvl"><strong>' + NIV[niv] + '</strong><span class="muted">' + total + ' bonnes réponses sur 40</span></div>' +
       '<table class="steps" style="margin:10px 0 22px"><tbody>' + par.map(function (v, k) { return '<tr><td>Palier ' + (k + 1) + ' : ' + PALIERS[k] + '</td><td>' + v + ' / 10</td></tr>'; }).join('') + '</tbody></table>' +
       '<h3 style="margin-bottom:10px">Aspects</h3>' + listeAspects(bil, niv < 3) +
@@ -249,17 +325,17 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
   }
-  GSP.codeAttestation = function (nom, prenom, code3, niveau, score, d) {
+  GSP.codeAttestation = function (nom, prenom, code3, niveau, score, d, sorties) {
     var ymd = String(d.getFullYear()).slice(2) + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
-    var n = cyrb53([nom, prenom, code3, niveau, score, ymd].join('|'), 2026), a = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', s = '';
+    var n = cyrb53([nom, prenom, code3, niveau, score, ymd, sorties || 0].join('|'), 2026), a = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', s = '';
     for (var i = 0; i < 7; i++) { s += a[n % 32]; n = Math.floor(n / 32); }
     return 'GSP-' + code3 + '-' + ymd + '-' + s;
   };
   function vueAttestation(nom, prenom) {
     var r = S.res, niveau = NIV[r.niv];
-    var code = GSP.codeAttestation(nom, prenom, r.code3, niveau, r.score, r.date);
+    var code = GSP.codeAttestation(nom, prenom, r.code3, niveau, r.score, r.date, r.sorties);
     var msg = 'Bonjour GSP Lab, je souhaite retirer mon attestation de niveau.\nNom : ' + nom + '\nPrénom(s) : ' + prenom + '\nTest : ' + r.nom + '\nNiveau : ' + niveau +
-      '\nScore : ' + r.score + '/40\nDate : ' + dateCourte(r.date) + '\nCode : ' + code + '\nJe règle les 1 000 FCFA selon les modalités que vous m’indiquerez.';
+      '\nScore : ' + r.score + '/40\nDate : ' + dateCourte(r.date) + '\nDurée : ' + r.duree + ' min\nSorties de page : ' + r.sorties + '\nCode : ' + code + '\nJe règle les 1 000 FCFA selon les modalités que vous m’indiquerez.';
     app.innerHTML = '<div class="stage"><div>' +
       '<div class="attest"><div class="wm" aria-hidden="true">APERÇU</div>' +
       '<div><img src="assets/img/logo-couleur.svg" alt="GSP Lab"></div>' +
@@ -267,7 +343,7 @@
       '<p style="margin:0">a obtenu le niveau <b>' + niveau + '</b> en <b>' + h(r.nom) + '</b> à l’évaluation en ligne de 40 questions du ' + dateFr(r.date) + ', avec ' + r.score + ' bonnes réponses sur 40.</p></div>' +
       '<div class="af"><span>Code : ' + code + '<br>Évaluation en ligne ; ce document ne constitue pas une certification officielle.</span><span>Le Directeur général<br>GSP Lab, Abomey-Calavi</span></div></div>' +
       '<p class="small muted" style="margin-top:10px">Aperçu. L’attestation signée vous est remise par GSP Lab après vérification du code et règlement de 1 000 FCFA.</p></div>' +
-      '<aside class="panel"><h3>Retirer mon attestation</h3><ol style="padding-left:1.2em"><li>Envoyez votre demande sur WhatsApp : le message est déjà rédigé.</li><li>GSP Lab vérifie votre code et vous indique les modalités de règlement de 1 000 FCFA par Mobile Money.</li><li>Vous recevez votre attestation signée, ou vous la retirez au cabinet.</li></ol>' +
+      '<aside class="panel"><h3>Retirer mon attestation</h3><ol style="padding-left:1.2em"><li>Envoyez votre demande sur WhatsApp : le message est déjà rédigé.</li><li>GSP Lab vérifie votre code, peut vous poser quelques questions pour confirmer le niveau, et vous indique les modalités de règlement de 1 000 FCFA par Mobile Money.</li><li>Vous recevez votre attestation signée, ou vous la retirez au cabinet.</li></ol>' +
       '<div class="btns" style="margin:16px 0"><a class="btn gold" target="_blank" rel="noopener" href="' + GSP.wa(msg) + '">Envoyer ma demande sur WhatsApp</a></div>' +
       '<label for="msg">Ou copiez votre demande</label><textarea id="msg" class="copybox" readonly>' + esc(fr(msg)) + '</textarea>' +
       '<div class="btns" style="margin-top:10px"><button class="btn line" id="cp">Copier la demande</button></div>' +
@@ -282,6 +358,7 @@
   /* ---------- routage ---------- */
   function route() {
     if (S.timer) { clearInterval(S.timer); S.timer = null; }
+    document.body.classList.remove('eval-on');
     var id = location.hash.slice(1), t = byId(id);
     t ? vueIntro(t) : vueChoix();
   }
