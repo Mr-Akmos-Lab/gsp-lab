@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact | GSP Lab</title>
+<meta name="description" content="Contacter GSP Lab à Abomey-Calavi : WhatsApp, téléphone, courriel, adresse et demande d’offre pour une étude ou une formation.">
+<meta name="theme-color" content="#172248">
+<meta property="og:title" content="Contact | GSP Lab">
+<meta property="og:description" content="Contacter GSP Lab à Abomey-Calavi : WhatsApp, téléphone, courriel, adresse et demande d’offre pour une étude ou une formation.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_BJ">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/img/icon-180.png">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/site.css">
+
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><img src="assets/img/logo-inverse.svg" alt="GSP Lab, accueil" width="200" height="62"></a>
+<nav class="nav" aria-label="Navigation principale"><a href="etudes.html">Études et conseil</a><a href="formations.html">Formations</a><a href="tests.html">Tests de niveau</a><a href="memoires.html">Mémoires et thèses</a><a href="cabinet.html">Le cabinet</a><a href="contact.html" aria-current="page">Contact</a><a class="cta" href="contact.html#offre">Demander une offre</a></nav>
+<details class="menu"><summary>Menu</summary><nav aria-label="Navigation principale"><a href="etudes.html">Études et conseil</a><a href="formations.html">Formations</a><a href="tests.html">Tests de niveau</a><a href="memoires.html">Mémoires et thèses</a><a href="cabinet.html">Le cabinet</a><a href="contact.html" aria-current="page">Contact</a><a class="cta" href="contact.html#offre">Demander une offre</a></nav></details>
+</div></header>
+<main id="contenu">
+<section class="wrap hero" style="grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start">
+  <div>
+    <h1>Contact</h1>
+    <p class="lead" style="margin-top:20px">Une étude à confier, une formation pour vous ou votre équipe, un accompagnement de mémoire : écrivez-nous, de préférence sur WhatsApp.</p>
+    <div class="tbl" style="margin-top:24px"><table><tbody>
+      <tr><td>WhatsApp</td><td><a data-wa="Bonjour GSP Lab, ">01 40 03 03 32</a></td></tr>
+      <tr><td>Téléphone</td><td>01 67 86 76 35</td></tr>
+      <tr><td>Courriel</td><td>gsplab01@gmail.com</td></tr>
+      <tr><td>Adresse</td><td>Carrefour Séminaire, Abomey-Calavi<br><span class="muted">Îlot 4546, parcelle Y, Zogbadjè</span></td></tr>
+    </tbody></table></div>
+    <p style="margin-top:18px"><a href="https://www.google.com/maps/search/?api=1&amp;query=6.4431,2.3336" target="_blank" rel="noopener">Ouvrir l’itinéraire dans Google Maps</a></p>
+  </div>
+  <div class="panel" id="offre">
+    <h2 style="margin-bottom:8px">Demander une offre</h2>
+    <p class="muted">Le site rédige votre message ; vous l’envoyez vous-même sur WhatsApp ou par courriel. Rien n’est enregistré sur le site.</p>
+    <form id="fo" novalidate>
+      <div class="form-grid">
+        <div><label for="o-nom">Nom et prénom</label><input type="text" id="o-nom" autocomplete="name"></div>
+        <div><label for="o-org">Organisation</label><input type="text" id="o-org" autocomplete="organization"></div>
+      </div>
+      <div style="margin-top:14px"><label for="o-objet">Objet</label>
+        <select id="o-objet"><option>Une étude ou une mission de conseil</option><option>Une formation pour mon équipe</option><option>Une formation individuelle</option><option>Un accompagnement de mémoire ou de thèse</option><option>Une attestation de niveau</option><option>Autre demande</option></select></div>
+      <div style="margin-top:14px"><label for="o-msg">Votre besoin</label><textarea id="o-msg" rows="6" placeholder="Contexte, zone, calendrier, effectif concerné, budget indicatif…"></textarea></div>
+      <div class="btns" style="margin-top:18px"><button class="btn gold" type="submit">Envoyer sur WhatsApp</button><button class="btn line" type="button" id="o-mail">Préparer un courriel</button></div>
+      <p class="small muted" id="o-note" style="margin:12px 0 0"></p>
+    </form>
+  </div>
+</section>
+<script>
+(function () {
+  var f = document.getElementById('fo'), note = document.getElementById('o-note');
+  function texte() {
+    var v = function (id) { return document.getElementById(id).value.trim(); };
+    return 'Bonjour GSP Lab,\nObjet : ' + v('o-objet') + '\n' + (v('o-nom') ? 'Nom : ' + v('o-nom') + '\n' : '') + (v('o-org') ? 'Organisation : ' + v('o-org') + '\n' : '') + (v('o-msg') ? '\n' + v('o-msg') : '');
+  }
+  f.onsubmit = function (e) { e.preventDefault(); window.open(GSP.wa(texte()), '_blank', 'noopener') || (location.href = GSP.wa(texte())); };
+  document.getElementById('o-mail').onclick = function () {
+    var t = texte();
+    location.href = 'mailto:' + GSP.MAIL + '?subject=' + encodeURIComponent('Demande : ' + document.getElementById('o-objet').value) + '&body=' + encodeURIComponent(t);
+    note.textContent = 'Si votre messagerie ne s’ouvre pas, écrivez à gsplab01@gmail.com.';
+  };
+})();
+</script>
+
+</main>
+<footer class="foot"><div class="wrap">
+<div><img src="assets/img/logo-inverse.svg" alt="GSP Lab" width="180" height="56">
+<p>Cabinet d’études et de formation à Abomey-Calavi : études socio-économiques, suivi-évaluation, collecte et analyse de données, formations aux outils d’analyse.</p></div>
+<div><h2>Le site</h2><ul><li><a href="etudes.html">Études et conseil</a></li><li><a href="formations.html">Formations</a></li><li><a href="tests.html">Tests de niveau</a></li><li><a href="memoires.html">Mémoires et thèses</a></li><li><a href="cabinet.html">Le cabinet</a></li><li><a href="contact.html">Contact</a></li><li><a href="mentions.html">Mentions légales et données personnelles</a></li></ul></div>
+<div><h2>Nous joindre</h2><ul><li><a data-wa="Bonjour GSP Lab, ">WhatsApp : 01 40 03 03 32</a></li><li>Téléphone : 01 67 86 76 35</li><li>gsplab01@gmail.com</li><li>Carrefour Séminaire, Abomey-Calavi</li></ul></div>
+<p class="legal">GSAVOIR PLUS LAB (GSP Lab), établissement de personne physique ; RCCM RB/ABC/26 A 134696 ; IFU 0202011450213 ; siège : îlot 4546, parcelle Y, Zogbadjè, Abomey-Calavi (Atlantique, Bénin). Page mise à jour le 29 novembre 2026.</p>
+</div></footer>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
