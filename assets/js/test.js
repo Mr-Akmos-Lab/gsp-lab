@@ -13,7 +13,16 @@
   /* temps par question selon le palier (secondes), plus un supplément quand un code ou une sortie est à lire */
   var DELAIS = [30, 40, 50, 60], BONUS_CODE = 15, MAX_SORTIES = 3, ATTENTE = 24 * 3600 * 1000;
   function delai(q) { return DELAIS[q.niveau - 1] + (q.code ? BONUS_CODE : 0); }
-  var VUS = {};   /* questions déjà vues au test rapide, par logiciel, pour que l'évaluation en propose d'autres */
+  /* questions déjà vues sur cet appareil, par logiciel (identifiant et date) : chaque nouveau tirage
+     prend d'abord les questions jamais vues, puis les plus anciennement vues */
+  function vues(id) { return GSP.store.get('vus.' + id) || {}; }
+  function marquerVue(id, qid) { var v = vues(id); v[qid] = Date.now(); GSP.store.set('vus.' + id, v); }
+  function tirage(qs, id) {
+    var v = vues(id);
+    var neuves = shuffle(qs.filter(function (q) { return !v[q.id]; }));
+    var deja = shuffle(qs.filter(function (q) { return v[q.id]; })).sort(function (a, b) { return v[a.id] - v[b.id]; });
+    return neuves.concat(deja);
+  }
 
   function byId(id) { for (var i = 0; i < CAT.length; i++) if (CAT[i].id === id) return CAT[i]; return null; }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -86,7 +95,7 @@
     top();
   }
   function preparerPalier() {
-    var pool = shuffle(S.b.questions.filter(function (q) { return q.niveau === S.L; }));
+    var pool = tirage(S.b.questions.filter(function (q) { return q.niveau === S.L; }), S.t.id);
     S.pool = pool; S.file = pool.slice(0, 6); S.i = 0; S.bons = 0; S.depart = false; S.bonsDepart = 0;
   }
   function etatsPile() {
@@ -94,6 +103,7 @@
   }
   function vueQuestion() {
     var q = S.file[S.i], n = S.file.length;
+    marquerVue(S.t.id, q.id);
     var choix = shuffle(q.choix.map(function (c, k) { return {c: c, ok: k === q.bonne, k: k}; }));
     S.choixCourants = choix;
     var tete = S.mode === 'rapide'
@@ -119,7 +129,6 @@
     var q = S.file[S.i], c = k >= 0 ? S.choixCourants[k] : null, ok = !!(c && c.ok);
     if (S.mode === 'eval') S.qIdx = -1;
     S.journal.push({q: q, rep: c ? c.k : -1, ok: ok, raison: raison || ''});
-    if (S.mode === 'rapide') (VUS[S.t.id] = VUS[S.t.id] || {})[q.id] = 1;
     if (S.mode === 'eval') return suiteEval(ok);
     if (ok) S.bons++;
     if (S.depart && ok) S.bonsDepart++;
@@ -223,12 +232,8 @@
     top();
   }
   function demarrerEval(t, b) {
-    var file = [], vus = VUS[t.id] || {};
-    [1, 2, 3, 4].forEach(function (L) {
-      var qs = b.questions.filter(function (q) { return q.niveau === L; });
-      var neuves = qs.filter(function (q) { return !vus[q.id]; }), dejaVues = qs.filter(function (q) { return vus[q.id]; });
-      file = file.concat(shuffle(neuves).concat(shuffle(dejaVues)).slice(0, 10));
-    });
+    var file = [];
+    [1, 2, 3, 4].forEach(function (L) { file = file.concat(tirage(b.questions.filter(function (q) { return q.niveau === L; }), t.id).slice(0, 10)); });
     GSP.store.set('eval.' + t.id, Date.now());
     S = {t: t, b: b, mode: 'eval', file: file, i: 0, journal: [], debut: Date.now(), sorties: 0, dehors: false};
     document.body.classList.add('eval-on');
