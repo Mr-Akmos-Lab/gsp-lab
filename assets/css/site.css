@@ -279,3 +279,15 @@ pre.clic{line-height:1.9}
 
 .stage .panel .btns{margin:14px 0 12px;display:flex;flex-wrap:wrap;gap:10px}
 .ordre-pris + .choices .choice{text-align:left}
+/* calculateur : plan de sondage, aides, tableau de sensibilité */
+fieldset.plan{border:1px solid var(--rule);padding:14px 16px 16px;margin:18px 0 0}
+fieldset.plan legend{font-weight:700;padding:0 6px}
+.aide{margin:6px 0 0}
+[hidden]{display:none!important}
+.sens{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+.sens th,.sens td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:right}
+.sens th:first-child,.sens td:first-child{text-align:left}
+.sens th{font-weight:600;color:var(--muted);font-size:13.5px}
+.sens tr.cur td{font-weight:800;background:var(--tint)}
+#cx-fields{display:block}
+#cx-fields .form-grid{gap:16px 18px}

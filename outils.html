@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Outils de méthode | GSP Lab</title>
+<meta name="description" content="Calculateur de taille d’échantillon gratuit : estimer une proportion ou une moyenne, comparer deux groupes, effet minimal détectable, tirage par grappes, avec un mode guidé et un paragraphe prêt pour votre protocole.">
+<meta name="theme-color" content="#172248">
+<meta property="og:title" content="Outils de méthode | GSP Lab">
+<meta property="og:description" content="Calculateur de taille d’échantillon gratuit : estimer une proportion ou une moyenne, comparer deux groupes, effet minimal détectable, tirage par grappes, avec un mode guidé et un paragraphe prêt pour votre protocole.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_BJ">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/img/icon-180.png">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/site.css">
+
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><img src="assets/img/logo-inverse.svg" alt="GSP Lab, accueil" width="200" height="62"></a>
+<nav class="nav" aria-label="Navigation principale"><a href="etudes.html">Études et conseil</a><a href="formations.html">Formations</a><a href="tests.html">Tests de niveau</a><a href="outils.html" aria-current="page">Outils</a><a href="cabinet.html">Le cabinet</a><a class="cta" href="contact.html#offre">Demander une offre</a></nav>
+<details class="menu"><summary>Menu</summary><nav aria-label="Navigation principale"><a href="etudes.html">Études et conseil</a><a href="formations.html">Formations</a><a href="tests.html">Tests de niveau</a><a href="outils.html" aria-current="page">Outils</a><a href="cabinet.html">Le cabinet</a><a class="cta" href="contact.html#offre">Demander une offre</a></nav></details>
+</div></header>
+<main id="contenu">
+<section class="wrap hero" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">
+  <div>
+    <h1>Outils de méthode</h1>
+    <p class="lead" style="margin-top:20px">Ces outils servent à préparer une enquête, un projet ou un mémoire. Chaque résultat s’accompagne du détail du calcul et d’un paragraphe à reprendre dans votre protocole, avec ses références.</p>
+    <div class="btns" style="margin-top:26px"><a class="btn" href="#echantillon">Calculer une taille d’échantillon</a></div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:20px;margin:0 0 10px">Comment ces outils fonctionnent</h2>
+    <p style="margin:0">Le calcul se fait sur votre appareil. Le site n’envoie rien et ne conserve que vos dernières valeurs, dans votre navigateur, pour vous éviter de les ressaisir.</p>
+  </div>
+</section>
+
+<section class="band tint" id="echantillon">
+  <div class="wrap" id="cx">
+    <div class="sec-head"><h2>Taille d’échantillon</h2><p>Cinq calculs, pour un tirage aléatoire simple ou par grappes. Si vous hésitez sur le calcul à faire, le mode guidé vous oriente en trois questions.</p></div>
+    <div class="filters" role="group" aria-label="Mode" style="margin-bottom:20px">
+      <button class="chip" data-mode="direct" aria-pressed="true">Je sais quel calcul faire</button>
+      <button class="chip" data-mode="guide" aria-pressed="false">Aidez-moi à choisir</button>
+    </div>
+    <div class="panel" id="cx-guide" hidden></div>
+    <div id="cx-calc">
+      <div class="filters" role="group" aria-label="Calcul" style="margin-bottom:10px">
+        <button class="chip" data-cx="prop">Estimer une proportion</button>
+        <button class="chip" data-cx="moy">Estimer une moyenne</button>
+        <button class="chip" data-cx="p2">Comparer deux proportions</button>
+        <button class="chip" data-cx="m2">Comparer deux moyennes</button>
+        <button class="chip" data-cx="mde">Effet minimal détectable</button>
+      </div>
+      <p class="small muted" id="cx-aide" style="margin:0 0 20px"></p>
+      <div class="calc">
+        <div class="fields" id="cx-fields"></div>
+        <div class="panel">
+          <p class="muted" style="margin:0" id="cx-lab">Taille d’échantillon à prévoir</p>
+          <div class="big" id="cx-out" aria-live="polite">…</div>
+          <p class="small muted" id="cx-sous" style="margin:8px 0 0"></p>
+          <div class="tbl" style="margin-top:14px"><table class="steps"><tbody id="cx-steps"></tbody></table></div>
+          <h3 style="margin:22px 0 8px;font-size:17px">Sensibilité du résultat</h3>
+          <div class="tbl"><table class="sens" id="cx-sens"></table></div>
+          <h3 style="margin:22px 0 8px;font-size:17px">Paragraphe pour votre protocole</h3>
+          <p class="paste" id="cx-txt"></p>
+          <button class="btn line" id="cx-copy">Copier le paragraphe</button>
+        </div>
+      </div>
+    </div>
+    <div class="refs small muted" style="margin-top:22px">
+      <p style="margin:0 0 6px"><b>Références.</b> Cochran W. G. (1977), <i>Sampling Techniques</i>, 3e éd., Wiley : estimation d’une proportion ou d’une moyenne, correction de population finie. Fleiss J. L., Levin B. et Paik M. C. (2003), <i>Statistical Methods for Rates and Proportions</i>, 3e éd., Wiley : comparaison de deux proportions. Kish L. (1965), <i>Survey Sampling</i>, Wiley : effet de plan d’un tirage par grappes, 1 + (m − 1) × ρ. Bloom H. S. (1995), « Minimum Detectable Effects », <i>Evaluation Review</i>, 19(5) : effet minimal détectable.</p>
+      <p style="margin:0">Les calculs reposent sur l’approximation normale et supposent deux groupes de même taille. Pour un plan plus complexe (strates, groupes inégaux, mesures répétées), <a href="contact.html#offre">demandez un appui</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="sec-head"><h2>Aller plus loin</h2><p>Le calcul donne un ordre de grandeur ; le plan de sondage, le questionnaire et l’analyse se préparent ensemble.</p></div>
+    <ul class="rows">
+      <li><h3><a href="memoires.html">Accompagnement des mémoires et des thèses</a></h3><p>Problématique, échantillonnage, questionnaire, analyse et rédaction, aux étapes que vous choisissez.</p></li>
+      <li><h3><a href="formations.html#suivi-evaluation">Formation au suivi-évaluation</a></h3><p>Indicateurs, plans de collecte et tableaux de suivi.</p></li>
+      <li><h3><a href="formations.html#evaluation-impact">Formation à l’évaluation d’impact</a></h3><p>Groupes de comparaison, puissance statistique et estimation des effets.</p></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><div class="wrap">
+<div><img src="assets/img/logo-inverse.svg" alt="GSP Lab" width="180" height="56">
+<p>Cabinet d’études et de formation à Abomey-Calavi : études socio-économiques, suivi-évaluation, collecte et analyse de données, formations aux outils d’analyse.</p></div>
+<div><h2>Le site</h2><ul><li><a href="etudes.html">Études et conseil</a></li><li><a href="formations.html">Formations</a></li><li><a href="memoires.html">Mémoires et thèses</a></li><li><a href="tests.html">Tests de niveau</a></li><li><a href="outils.html">Outils</a></li><li><a href="cabinet.html">Le cabinet</a></li><li><a href="contact.html">Contact</a></li><li><a href="mentions.html">Mentions légales et données personnelles</a></li></ul></div>
+<div><h2>Nous joindre</h2><ul><li><a data-wa="Bonjour GSP Lab, ">WhatsApp : 01 40 03 03 32</a></li><li>Téléphone : 01 67 86 76 35</li><li>gsplab01@gmail.com</li><li>Carrefour Séminaire, Abomey-Calavi</li></ul></div>
+<p class="legal">GSAVOIR PLUS LAB (GSP Lab), établissement de personne physique ; RCCM RB/ABC/26 A 134696 ; IFU 0202011450213 ; siège : îlot 4546, parcelle Y, Zogbadjè, Abomey-Calavi (Atlantique, Bénin). Page mise à jour le 8 décembre 2026.</p>
+</div></footer>
+<script src="assets/js/site.js"></script><script src="assets/js/calcul.js"></script>
+</body>
+</html>
