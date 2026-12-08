@@ -12,7 +12,26 @@
   var S = {};
   /* temps par question selon le palier (secondes), plus un supplément quand un code ou une sortie est à lire */
   var DELAIS = [30, 40, 50, 60], BONUS_CODE = 15, MAX_SORTIES = 3, ATTENTE = 24 * 3600 * 1000;
-  function delai(q) { return DELAIS[q.niveau - 1] + (q.code ? BONUS_CODE : 0); }
+  var BONUS_FORMAT = 15;
+  function fmt(q) { return q.format || 'choix'; }
+  function delai(q) { return DELAIS[q.niveau - 1] + (q.code || q.sortie ? BONUS_CODE : 0) + (fmt(q) === 'choix' || fmt(q) === 'clic' ? 0 : BONUS_FORMAT); }
+  /* formats de question : choix (une bonne réponse), multi (cocher n bonnes réponses), saisie (écrire une formule ou une commande),
+     ordre (remettre des étapes dans l'ordre), clic (cliquer sur la bonne valeur d'une sortie) */
+  function norm(s, q) {
+    s = String(s || '').replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d\u00ab\u00bb]/g, '"').replace(/[\u00a0\u202f]/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim().replace(/\s*([(),;=<>+\-*\/:\[\]{}|&!])\s*/g, '$1');
+    return q && q.casse ? s : s.toLowerCase();
+  }
+  function jetons(sortie) { var t = [], re = /\[\[(.+?)\]\]/g, m; while ((m = re.exec(sortie))) t.push(m[1]); return t; }
+  function bonneTexte(q) {
+    var f = fmt(q);
+    if (f === 'multi') return q.bonnes.map(function (k) { return q.choix[k]; }).join(' ; ');
+    if (f === 'saisie') return q.reponses[0];
+    if (f === 'ordre') return q.etapes.join(' → ');
+    if (f === 'clic') return jetons(q.sortie)[q.bonne];
+    return q.choix[q.bonne];
+  }
+  GSP.bonneTexte = bonneTexte;
   /* questions déjà vues sur cet appareil, par logiciel (identifiant et date) : chaque nouveau tirage
      prend d'abord les questions jamais vues, puis les plus anciennement vues */
   function vues(id) { return GSP.store.get('vus.' + id) || {}; }
@@ -104,8 +123,30 @@
   function vueQuestion() {
     var q = S.file[S.i], n = S.file.length;
     marquerVue(S.t.id, q.id);
-    var choix = shuffle(q.choix.map(function (c, k) { return {c: c, ok: k === q.bonne, k: k}; }));
-    S.choixCourants = choix;
+    var f = fmt(q), corps = '';
+    var dk = '<button class="choice dk" data-k="-1">Je ne sais pas</button>';
+    if (f === 'choix' || f === 'multi') {
+      var choix = shuffle(q.choix.map(function (c, k) { return {c: c, ok: f === 'choix' ? k === q.bonne : q.bonnes.indexOf(k) >= 0, k: k}; }));
+      S.choixCourants = choix;
+      corps = f === 'choix'
+        ? '<div class="choices">' + choix.map(function (c, k) { return '<button class="choice" data-k="' + k + '">' + h(c.c) + '</button>'; }).join('') + dk + '</div>'
+        : '<p class="small consigne">Cochez <b>' + q.bonnes.length + ' réponses</b>, puis validez.</p><div class="choices">' +
+          choix.map(function (c, k) { return '<label class="choice multi"><input type="checkbox" data-m="' + k + '"><span>' + h(c.c) + '</span></label>'; }).join('') +
+          '<div class="btns"><button class="btn" id="valider" disabled>Valider</button></div>' + dk + '</div>';
+    } else if (f === 'saisie') {
+      corps = '<form id="fs" class="saisie-f" autocomplete="off"><label for="rs" class="small consigne">' + h(q.consigne || 'Écrivez votre réponse, puis validez.') + '</label>' +
+        '<input id="rs" class="saisie" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="' + esc(q.aide || '') + '">' +
+        '<div class="btns"><button class="btn" type="submit">Valider</button></div></form><div class="choices">' + dk + '</div>';
+    } else if (f === 'ordre') {
+      S.ordre = []; S.ordreItems = shuffle(q.etapes.map(function (e, k) { return {e: e, k: k}; }));
+      corps = '<p class="small consigne">Touchez les étapes dans l’ordre, de la première à la dernière.</p><ol class="ordre-pris" id="pris"></ol>' +
+        '<div class="choices" id="dispo">' + S.ordreItems.map(function (o, k) { return '<button class="choice" data-o="' + k + '">' + h(o.e) + '</button>'; }).join('') + '</div>' +
+        '<div class="btns"><button class="btn" id="valider" disabled>Valider</button><button class="btn line" id="refaire" type="button">Recommencer</button></div><div class="choices">' + dk + '</div>';
+    } else if (f === 'clic') {
+      var n0 = -1;
+      corps = '<p class="small consigne">Cliquez sur la valeur qui répond à la question.</p><pre class="code clic">' +
+        esc(q.sortie).replace(/\[\[(.+?)\]\]/g, function (m, v) { n0++; return '<button class="jeton" data-j="' + n0 + '">' + v + '</button>'; }) + '</pre><div class="choices">' + dk + '</div>';
+    }
     var tete = S.mode === 'rapide'
       ? '<span>Palier ' + S.L + ' sur 4 : <b>' + PALIERS[S.L - 1] + '</b></span><span>' + (S.depart ? 'Question de départage ' + (S.i - 5) + ' sur 3' : 'Question ' + (S.i + 1) + ' sur 6') + '</span>'
       : '<span>Question <b>' + (S.i + 1) + '</b> sur ' + n + ' · palier ' + q.niveau + '</span><span class="timer" id="timer" aria-live="off" title="Temps restant pour cette question"></span>';
@@ -115,20 +156,64 @@
       (S.mode === 'eval' ? '<div class="qtime" aria-hidden="true"><i id="qbar"></i></div>' : '') +
       '<p class="q">' + h(q.enonce) + '</p>' +
       (q.code ? '<pre class="code">' + esc(q.code) + '</pre>' : '') +
-      '<div class="choices">' + choix.map(function (c, k) { return '<button class="choice" data-k="' + k + '">' + h(c.c) + '</button>'; }).join('') +
-      '<button class="choice dk" data-k="-1">Je ne sais pas</button></div></div>' +
+      corps + '</div>' +
       '<aside>' + (S.mode === 'rapide'
         ? '<div class="stack">' + GSP.stack(NIV, etatsPile()) + '</div><p class="small muted" style="margin-top:12px">Chaque livre correspond à un palier. Il se remplit quand le palier est validé.</p>'
         : '<div class="panel"><p class="small" style="margin:0">Évaluation en cours : ' + h(S.t.nom) + '. Pas de retour possible ; « Je ne sais pas » et le temps écoulé comptent comme des réponses fausses.</p>' +
           '<p class="small" style="margin:10px 0 0">Sorties de la page : <b>' + S.sorties + ' sur ' + MAX_SORTIES + '</b>. À la troisième, l’évaluation s’arrête.</p></div>') + '</aside></div>';
-    app.querySelectorAll('.choice').forEach(function (btn) { btn.onclick = function () { repondre(+btn.dataset.k); }; });
+    brancher(q, f);
     if (S.mode === 'eval') tick();
+  }
+  function brancher(q, f) {
+    app.querySelectorAll('[data-k]').forEach(function (btn) { btn.onclick = function () { repondre(+btn.dataset.k); }; });
+    var val = document.getElementById('valider');
+    if (f === 'multi') {
+      var cases = app.querySelectorAll('[data-m]');
+      cases.forEach(function (c) { c.onchange = function () {
+        var n = app.querySelectorAll('[data-m]:checked').length;
+        val.disabled = n !== q.bonnes.length;
+        c.closest('label').classList.toggle('on', c.checked);
+      }; });
+      val.onclick = function () {
+        var pris = [].slice.call(app.querySelectorAll('[data-m]:checked')).map(function (c) { return S.choixCourants[+c.dataset.m]; });
+        var ok = pris.length === q.bonnes.length && pris.every(function (c) { return c.ok; });
+        repondre({ok: ok, texte: pris.map(function (c) { return c.c; }).join(' ; ')});
+      };
+    } else if (f === 'saisie') {
+      var champ = document.getElementById('rs');
+      setTimeout(function () { try { champ.focus(); } catch (e) {} }, 50);
+      document.getElementById('fs').onsubmit = function (e) {
+        e.preventDefault();
+        var v = champ.value;
+        if (!v.trim()) { champ.focus(); return; }
+        var ok = q.reponses.some(function (r) { return norm(r, q) === norm(v, q); });
+        repondre({ok: ok, texte: v});
+      };
+    } else if (f === 'ordre') {
+      var pris = document.getElementById('pris');
+      var maj = function () {
+        pris.innerHTML = S.ordre.map(function (k) { return '<li>' + h(S.ordreItems[k].e) + '</li>'; }).join('');
+        app.querySelectorAll('[data-o]').forEach(function (b) { b.disabled = S.ordre.indexOf(+b.dataset.o) >= 0; });
+        val.disabled = S.ordre.length !== S.ordreItems.length;
+      };
+      app.querySelectorAll('[data-o]').forEach(function (b) { b.onclick = function () { S.ordre.push(+b.dataset.o); maj(); }; });
+      document.getElementById('refaire').onclick = function () { S.ordre = []; maj(); };
+      val.onclick = function () {
+        var ks = S.ordre.map(function (k) { return S.ordreItems[k].k; });
+        var ok = ks.every(function (k, i) { return k === i; });
+        repondre({ok: ok, texte: S.ordre.map(function (k) { return S.ordreItems[k].e; }).join(' → ')});
+      };
+    } else if (f === 'clic') {
+      app.querySelectorAll('[data-j]').forEach(function (b) { b.onclick = function () { repondre({ok: +b.dataset.j === q.bonne, texte: b.textContent}); }; });
+    }
   }
   function repondre(k, raison) {
     if (S.mode === 'eval' && (S.clos || S.qIdx !== S.i)) return;
-    var q = S.file[S.i], c = k >= 0 ? S.choixCourants[k] : null, ok = !!(c && c.ok);
+    var q = S.file[S.i], ok, texte;
+    if (typeof k === 'object' && k) { ok = !!k.ok; texte = k.texte; }
+    else { var c = k >= 0 ? S.choixCourants[k] : null; ok = !!(c && c.ok); texte = c ? c.c : null; }
     if (S.mode === 'eval') S.qIdx = -1;
-    S.journal.push({q: q, rep: c ? c.k : -1, ok: ok, raison: raison || ''});
+    S.journal.push({q: q, texte: texte, ok: ok, raison: raison || ''});
     if (S.mode === 'eval') return suiteEval(ok);
     if (ok) S.bons++;
     if (S.depart && ok) S.bonsDepart++;
@@ -203,7 +288,8 @@
       var q = j.q;
       return '<details><summary>' + (j.ok ? 'Juste' : 'À revoir') + ' · question ' + (n + 1) + '</summary><p style="margin:8px 0 6px">' + h(q.enonce) + '</p>' +
         (q.code ? '<pre class="code">' + esc(q.code) + '</pre>' : '') +
-        '<p style="margin:0">Votre réponse : ' + (j.rep < 0 ? 'Je ne sais pas' : h(q.choix[j.rep])) + '<br>Bonne réponse : <b>' + h(q.choix[q.bonne]) + '</b></p>' +
+        (q.sortie ? '<pre class="code">' + esc(q.sortie.replace(/\[\[(.+?)\]\]/g, '$1')) + '</pre>' : '') +
+        '<p style="margin:0">Votre réponse : ' + (j.texte == null ? (j.raison === 'temps' ? 'temps écoulé' : 'Je ne sais pas') : h(j.texte)) + '<br>Bonne réponse : <b>' + h(bonneTexte(q)) + '</b></p>' +
         '<p class="ex">' + h(q.explication) + '</p></details>';
     }).join('');
   }
@@ -217,7 +303,7 @@
     app.innerHTML = '<div class="stage"><div class="panel"><h2>Évaluation de niveau : ' + h(t.nom) + '</h2>' +
       '<p class="lead" style="margin-top:12px">40 questions tirées au hasard, 10 par palier, en 30 minutes environ.</p>' +
       '<ul class="regles">' +
-      '<li><b>Un temps pour chaque question</b>, qui augmente avec la difficulté : ' + DELAIS.join(', ').replace(/, (\d+)$/, ' et $1') + ' secondes du palier 1 au palier 4, et ' + BONUS_CODE + ' secondes de plus quand un code ou une sortie est à lire. Une question sans réponse à la fin du temps compte comme fausse.</li>' +
+      '<li><b>Un temps pour chaque question</b>, qui augmente avec la difficulté : ' + DELAIS.join(', ').replace(/, (\d+)$/, ' et $1') + ' secondes du palier 1 au palier 4, ' + BONUS_CODE + ' secondes de plus quand un code ou une sortie est à lire, et ' + BONUS_FORMAT + ' de plus pour une réponse à écrire, à ordonner ou à cocher en plusieurs fois. Une question sans réponse à la fin du temps compte comme fausse.</li>' +
       '<li><b>Restez sur cette page</b> : changer d’onglet, d’application ou de fenêtre fait perdre la question en cours. À la troisième sortie, l’évaluation s’arrête et ne donne pas droit à l’attestation.</li>' +
       '<li>Les questions se suivent sans retour possible ; aucune correction n’apparaît et le texte ne peut pas être copié.</li>' +
       '<li>Un palier est validé à 7 bonnes réponses sur 10, à condition que les paliers précédents le soient aussi.</li>' +
@@ -274,8 +360,12 @@
   document.addEventListener('visibilitychange', function () { document.hidden ? sortie() : retour(); });
   window.addEventListener('blur', sortie);
   window.addEventListener('focus', retour);
-  ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach(function (ev) {
-    document.addEventListener(ev, function (e) { if (evalActive() && app.contains(e.target)) e.preventDefault(); });
+  ['copy', 'cut', 'paste', 'contextmenu', 'dragstart', 'selectstart', 'drop'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (!evalActive() || !app.contains(e.target)) return;
+      if (ev === 'selectstart' && e.target.closest && e.target.closest('input')) return;
+      e.preventDefault();
+    });
   });
 
   function finEval(raison) {

@@ -260,3 +260,22 @@ pre.code{background:var(--navy);color:#F3F5FB;padding:14px 16px;font:14.5px/1.5 
 .regles li{margin-bottom:8px}
 .eval-on #app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media print{.eval-on main{display:none}}
+/* formats de question : cocher plusieurs, saisir, ordonner, cliquer */
+.consigne{margin:0 0 10px;color:var(--muted)}
+.choice.multi{display:flex;gap:12px;align-items:flex-start}
+.choice.multi input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--navy)}
+.choice.multi.on{border-color:var(--ink);background:var(--tint)}
+.saisie-f{margin:4px 0 12px}
+.saisie{display:block;width:100%;font:500 17px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:12px 14px;border:1.5px solid var(--rule);background:var(--bg);color:var(--ink)}
+.saisie:focus{outline:3px solid var(--gold);outline-offset:1px;border-color:var(--ink)}
+.ordre-pris{min-height:46px;margin:0 0 12px;padding:8px 8px 8px 2.2em;border:1.5px dashed var(--rule)}
+.ordre-pris li{padding:4px 0}
+.ordre-pris:empty::before{content:"Votre ordre s’affichera ici";color:var(--muted);font-size:15px;margin-left:-1.2em}
+.choice:disabled{opacity:.4;cursor:default}
+pre.clic{line-height:1.9}
+.jeton{font:inherit;font-weight:700;color:#172248;background:#FBE3A6;border:1px solid var(--gold);padding:1px 6px;cursor:pointer;border-radius:2px}
+.jeton:hover,.jeton:focus-visible{background:var(--gold);color:#172248;outline:2px solid #fff;outline-offset:1px}
+.eval-on #app input{-webkit-user-select:text;user-select:text}
+
+.stage .panel .btns{margin:14px 0 12px;display:flex;flex-wrap:wrap;gap:10px}
+.ordre-pris + .choices .choice{text-align:left}
