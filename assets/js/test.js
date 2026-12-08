@@ -162,6 +162,13 @@
         : '<div class="panel"><p class="small" style="margin:0">Évaluation en cours : ' + h(S.t.nom) + '. Pas de retour possible ; « Je ne sais pas » et le temps écoulé comptent comme des réponses fausses.</p>' +
           '<p class="small" style="margin:10px 0 0">Sorties de la page : <b>' + S.sorties + ' sur ' + MAX_SORTIES + '</b>. À la troisième, l’évaluation s’arrête.</p></div>') + '</aside></div>';
     brancher(q, f);
+    /* sortie plus large que l'écran : le signaler, pour que la personne fasse défiler le tableau */
+    app.querySelectorAll('pre.code').forEach(function (pre) {
+      if (pre.scrollWidth > pre.clientWidth + 4) {
+        var n = document.createElement('p'); n.className = 'small muted defile'; n.textContent = 'Le tableau est plus large que l’écran : faites-le défiler vers la droite.';
+        pre.parentNode.insertBefore(n, pre);
+      }
+    });
     if (S.mode === 'eval') tick();
   }
   function brancher(q, f) {
